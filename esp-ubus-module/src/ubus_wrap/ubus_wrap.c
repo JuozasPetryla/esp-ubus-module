@@ -28,6 +28,10 @@ const struct blobmsg_policy get_policy[__GET_MAX] = {
     [SENSOR]   = { .name = "sensor", .type = BLOBMSG_TYPE_STRING },
 };
 
+const struct blobmsg_policy usb_plugged_policy[__USB_PLUGGED_MAX] = {
+    [USB_PRODUCT] = { .name = "product", .type = BLOBMSG_TYPE_STRING },
+};
+
 static int send_serial_ubus_reply(struct ubus_context *ctx,
                                   struct ubus_request_data *req,
                                   const char *port_name,
@@ -176,6 +180,91 @@ int devices(struct ubus_context *ctx,
 
     ubus_send_reply(ctx, req, b.head);
 
+    blob_buf_free(&b);
+
+    return UBUS_STATUS_OK;
+}
+
+static int parse_usb_product(const char *product, int *vid, int *pid)
+{
+    unsigned int v;
+    unsigned int p;
+
+    if (!product || !vid || !pid)
+        return -1;
+
+    if (sscanf(product, "%x/%x", &v, &p) != 2)
+        return -1;
+
+    if (v > 0xffff || p > 0xffff)
+        return -1;
+
+    *vid = (int)v;
+    *pid = (int)p;
+
+    return 0;
+}
+
+static int is_esp_usb_device(int vid, int pid)
+{
+    static const struct {
+        int vid;
+        int pid;
+    } esp_usb_ids[] = {
+        { 0x10c4, 0xea60 },
+    };
+
+    for (size_t i = 0; i < sizeof(esp_usb_ids) / sizeof(esp_usb_ids[0]); i++) {
+        if (esp_usb_ids[i].vid == vid && esp_usb_ids[i].pid == pid)
+            return 1;
+    }
+
+    return 0;
+}
+
+int usb_plugged_method(struct ubus_context *ctx,
+                       struct ubus_object *obj,
+                       struct ubus_request_data *req,
+                       const char *method,
+                       struct blob_attr *msg)
+{
+    struct blob_attr *tb[__USB_PLUGGED_MAX];
+    struct blob_buf b = {};
+
+    blobmsg_parse(usb_plugged_policy,
+                  __USB_PLUGGED_MAX,
+                  tb,
+                  blob_data(msg),
+                  blob_len(msg));
+
+    if (!tb[USB_PRODUCT])
+        return UBUS_STATUS_INVALID_ARGUMENT;
+
+    const char *product = blobmsg_get_string(tb[USB_PRODUCT]);
+
+    int vid = -1;
+    int pid = -1;
+
+    if (parse_usb_product(product, &vid, &pid) != 0)
+        return UBUS_STATUS_INVALID_ARGUMENT;
+
+    int is_esp = is_esp_usb_device(vid, pid);
+
+    if (is_esp) {
+        syslog(LOG_NOTICE,
+               "ESP USB device connected: VID=%04x PID=%04x",
+               vid,
+               pid);
+    }
+
+    blob_buf_init(&b, 0);
+
+    blobmsg_add_string(&b, "status", "ok");
+    blobmsg_add_u32(&b, "is_esp", is_esp);
+    blobmsg_add_u32(&b, "vendor_id", vid);
+    blobmsg_add_u32(&b, "product_id", pid);
+
+    ubus_send_reply(ctx, req, b.head);
     blob_buf_free(&b);
 
     return UBUS_STATUS_OK;

@@ -8,6 +8,7 @@ static const struct ubus_method esp_methods[] = {
     UBUS_METHOD("off", off_method, off_policy),
     UBUS_METHOD("get", get_method, get_policy),
     UBUS_METHOD_NOARG("devices", devices),
+    UBUS_METHOD("plugged_in", usb_plugged_method, usb_plugged_policy),
 };
 
 static struct ubus_object_type esp_object_type =

@@ -1,4 +1,4 @@
-CC := gcc
+CC ?= gcc
 
 TARGET_EXEC := esp-ubus-module
 BUILD_DIR := build
@@ -9,8 +9,8 @@ SRCS := main.c \
 
 OBJS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRCS))
 
-CFLAGS = -Wall -Wextra -I$(HOME)/.local/include
-LDFLAGS = -L$(HOME)/.local/lib -lserialport -lubus -lubox -ljson-c
+CFLAGS += -Wall -Wextra
+LDLIBS += -lserialport -lubus -lubox -ljson-c
 
 .PHONY: all clean
 
@@ -20,7 +20,7 @@ $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
 $(BUILD_DIR)/$(TARGET_EXEC): $(OBJS) | $(BUILD_DIR)
-	$(CC) $(OBJS) $(LDFLAGS) -o $@
+	$(CC) $(LDFLAGS) $(OBJS) $(LDLIBS) -o $@
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
